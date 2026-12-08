@@ -1,5 +1,6 @@
+use std::ffi::{OsStr, OsString};
 use std::io::{self, BufRead, BufReader, Read};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
 use std::thread;
 
@@ -25,7 +26,7 @@ struct VideoStream {
 pub fn load_video(path: &str) -> Result<FrameSequence> {
     // Pass a local path even if the filename starts with '-' or contains ':'.
     let input = std::path::absolute(path).with_context(|| format!("invalid video path: {path}"))?;
-    let probe = Command::new("ffprobe")
+    let probe = Command::new(resolve_binary("ffprobe"))
         .args([
             "-v",
             "error",
@@ -85,7 +86,7 @@ fn parse_frame_rate(rate: &str) -> Option<f64> {
 
 fn decode_video(input: &Path, path: &str, stream: &VideoStream) -> Result<Vec<Frame>> {
     let size = format!("{}x{}", stream.width, stream.height);
-    let mut child = Command::new("ffmpeg")
+    let mut child = Command::new(resolve_binary("ffmpeg"))
         .args(["-v", "error", "-nostdin", "-xerror", "-noautorotate", "-i"])
         .arg(input)
         // Match the probed stream and keep its frame count and RGB byte layout fixed.
@@ -188,6 +189,44 @@ fn read_frames(
         });
     }
     Ok(frames)
+}
+
+fn resolve_binary(binary: &str) -> OsString {
+    resolve_binary_with_path(
+        binary,
+        std::env::var_os("PATH").as_deref(),
+        &["/opt/homebrew/bin", "/usr/local/bin"],
+    )
+}
+
+fn resolve_binary_with_path(
+    binary: &str,
+    path_env: Option<&OsStr>,
+    fallback_dirs: &[&str],
+) -> OsString {
+    if let Some(paths) = path_env {
+        let dirs: Vec<PathBuf> = std::env::split_paths(paths).collect();
+        for dir in &dirs {
+            let candidate = dir.join(binary);
+            if candidate.is_file() {
+                return candidate.into_os_string();
+            }
+        }
+        #[cfg(target_os = "macos")]
+        if dirs.iter().any(|dir| dir == Path::new("/usr/bin")) {
+            for dir in fallback_dirs {
+                let candidate = Path::new(dir).join(binary);
+                if candidate.is_file() {
+                    return candidate.into_os_string();
+                }
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = fallback_dirs;
+    } else {
+        let _ = fallback_dirs;
+    }
+    OsString::from(binary)
 }
 
 fn command_error(binary: &str, error: io::Error) -> anyhow::Error {
@@ -335,6 +374,49 @@ mod tests {
             assert!(
                 matches!(&frame.source, FrameSource::Video { path: source, frame_index: index }
                 if source == path && *index == frame_index)
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn resolve_binary_respects_custom_path_and_macos_finder_fallback() -> Result<()> {
+        let tmp = tempfile::TempDir::new()?;
+        let path_dir = tmp.path().join("bin");
+        let fallback_dir = tmp.path().join("homebrew");
+        std::fs::create_dir_all(&path_dir)?;
+        std::fs::create_dir_all(&fallback_dir)?;
+        let path_tool = path_dir.join("ffmpeg");
+        let fallback_tool = fallback_dir.join("ffmpeg");
+        std::fs::write(&path_tool, b"")?;
+        std::fs::write(&fallback_tool, b"")?;
+
+        let custom = std::env::join_paths([&path_dir])?;
+        assert_eq!(
+            resolve_binary_with_path("ffmpeg", Some(&custom), &[fallback_dir.to_str().unwrap()]),
+            path_tool.as_os_str()
+        );
+
+        let missing_custom = std::env::join_paths([tmp.path().join("empty")])?;
+        assert_eq!(
+            resolve_binary_with_path(
+                "ffmpeg",
+                Some(&missing_custom),
+                &[fallback_dir.to_str().unwrap()]
+            ),
+            OsStr::new("ffmpeg")
+        );
+
+        #[cfg(target_os = "macos")]
+        {
+            let finder_path = OsStr::new("/usr/bin:/bin");
+            assert_eq!(
+                resolve_binary_with_path(
+                    "ffmpeg",
+                    Some(finder_path),
+                    &[fallback_dir.to_str().unwrap()]
+                ),
+                fallback_tool.as_os_str()
             );
         }
         Ok(())

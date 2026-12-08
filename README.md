@@ -53,9 +53,8 @@ per image). Python lives only in offline training tooling — never in the app.
 
 The macOS build requires Rust (edition 2024), xcodegen (`brew install xcodegen`),
 and Xcode 16+. Video import and the synthetic video test require `ffmpeg` and
-`ffprobe` (`brew install ffmpeg`) on the calling process’s `PATH`. If the app
-launched from Finder cannot find them, run `build/mudd.app/Contents/MacOS/mudd`
-from a terminal whose `PATH` includes the binaries.
+`ffprobe` (`brew install ffmpeg`) on `PATH` (or installed under `/opt/homebrew/bin`
+or `/usr/local/bin` on macOS when launched from Finder).
 
 Rust consumers can set `default-features = false` on `mudd-core` to use DICOM,
 imaging, and dataset export without ONNX Runtime. The workspace and app builds

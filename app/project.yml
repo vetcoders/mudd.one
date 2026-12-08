@@ -34,12 +34,6 @@ targets:
         OTHER_LDFLAGS:
           - "$(PROJECT_DIR)/../target/release/libmudd_ffi.a"
           - "-lc++"
-          - "-L/opt/homebrew/lib"
-          - "-lavformat"
-          - "-lavcodec"
-          - "-lavutil"
-          - "-lswscale"
-          - "-lavdevice"
           - "-framework"
           - "CoreML"
           - "-framework"
