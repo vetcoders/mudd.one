@@ -11,8 +11,8 @@
 
 ## Architecture
 
-Pure **Rust core + Swift/AppKit UI**, bridged with UniFFI. No server, no runtime
-dependencies beyond FFmpeg — everything runs locally.
+The **Rust core + Swift/AppKit UI** run locally and communicate through UniFFI.
+Video import uses the `ffprobe` and `ffmpeg` executables.
 
 ```
 ┌─────────────────────────────────────────────────┐
@@ -51,8 +51,15 @@ per image). Python lives only in offline training tooling — never in the app.
 
 ## Build
 
-Requires: Rust (edition 2024), FFmpeg (`brew install ffmpeg`), xcodegen
-(`brew install xcodegen`), Xcode 16+.
+The macOS build requires Rust (edition 2024), xcodegen (`brew install xcodegen`),
+and Xcode 16+. Video import and the synthetic video test require `ffmpeg` and
+`ffprobe` (`brew install ffmpeg`) on the calling process’s `PATH`. If the app
+launched from Finder cannot find them, run `build/mudd.app/Contents/MacOS/mudd`
+from a terminal whose `PATH` includes the binaries.
+
+Rust consumers can set `default-features = false` on `mudd-core` to use DICOM,
+imaging, and dataset export without ONNX Runtime. The workspace and app builds
+use ONNX Runtime by default.
 
 ```bash
 make build          # cargo build --workspace (debug)
